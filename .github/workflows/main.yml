@@ -1,0 +1,56 @@
+name: Build RZ SHADOW Windows EXE
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Extract ZIP and locate csproj
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path . -Filter *.zip -Recurse | Select-Object -First 1
+          if ($zip) {
+            Write-Host "Descompactando $($zip.FullName)..."
+            Expand-Archive -Path $zip.FullName -DestinationPath extracted_pc -Force
+          }
+
+          $csproj = Get-ChildItem -Path . -Filter *.csproj -Recurse | Select-Object -First 1
+          if (-not $csproj) {
+            Write-Error "Arquivo .csproj não encontrado!"
+            exit 1
+          }
+
+          "CSPROJ_PATH=$($csproj.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Projeto encontrado em: $($csproj.FullName)"
+
+      - name: Publish Single-File EXE (Sem Java, Sem Instalador)
+        shell: pwsh
+        run: |
+          dotnet publish "$env:CSPROJ_PATH" `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o ./publish_out
+
+      - name: Upload RZ SHADOW EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RZ-SHADOW-Windows-x64
+          path: ./publish_out/*.exe
+          
